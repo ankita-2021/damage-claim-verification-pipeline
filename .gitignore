@@ -1,0 +1,8 @@
+.env
+dataset/
+__pycache__/
+*.pyc
+code/__pycache__/
+output.csv
+code/evaluation/sample_output.csv
+code/evaluation/*.csv

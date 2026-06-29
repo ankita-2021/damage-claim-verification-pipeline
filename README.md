@@ -1,161 +1,122 @@
-# HackerRank Orchestrate
+# Damage Claim Verification — Agentic AI Pipeline
 
-Starter repository for the **HackerRank Orchestrate** 24-hour hackathon.
+An end-to-end AI pipeline that verifies visual damage claims for insurance/warranty use cases using a multi-agent architecture built with LangGraph, LangChain, ChromaDB RAG, and Gemini Flash VLM.
 
-Build a system that verifies visual evidence for damage claims across three object types: **cars**, **laptops**, and **packages**.
-
-Your system will receive claim conversations, one or more submitted images, user claim history, and minimum evidence requirements. It must decide whether the submitted images support the claim, contradict it, or do not provide enough information.
-
-Read [`problem_statement.md`](./problem_statement.md) for the full task spec, input/output schema, and allowed values.
+Built as part of the **HackerRank Orchestrate Hackathon (June 2026)**.
 
 ---
 
-## Contents
+## What it does
 
-1. [Repository layout](#repository-layout)
-2. [What you need to build](#what-you-need-to-build)
-3. [Where your code goes](#where-your-code-goes)
-4. [Quickstart](#quickstart)
-5. [Evaluation](#evaluation)
-6. [Chat transcript logging](#chat-transcript-logging)
-7. [Submission](#submission)
-8. [Judge interview](#judge-interview)
+Given a damage claim (image + chat transcript + user history), the system decides whether the submitted images **support**, **contradict**, or provide **not enough information** to verify the claim.
+
+Supports three object types: `car`, `laptop`, `package`
 
 ---
 
-## Repository layout
+## Architecture — 5-Agent LangGraph Pipeline
 
-```text
-.
-├── AGENTS.md                         # Rules for AI coding tools + transcript logging
-├── problem_statement.md              # Full task description and I/O schema
-├── README.md                         # You are here
-├── code/                             # Build your solution here
-│   ├── main.py                       # Suggested terminal entry point
-│   └── evaluation/
-│       └── main.py                   # Suggested evaluation entry point
-└── dataset/
-    ├── sample_claims.csv             # Inputs + expected outputs for development
-    ├── claims.csv                    # Inputs only; run your system on these rows
-    ├── user_history.csv              # Historical claim counts and risk context
-    ├── evidence_requirements.csv     # Minimum image evidence requirements
-    └── images/
-        ├── sample/                   # Images referenced by sample_claims.csv
-        └── test/                     # Images referenced by claims.csv
+```
+Input (CSV row + Images)
+        ↓
+Agent 1 — ClaimExtractor      Extract core damage claim from conversation (LangChain + Gemini)
+        ↓
+Agent 2 — EvidenceRetriever   Retrieve relevant evidence rules via RAG (ChromaDB)
+        ↓
+Agent 3 — VLMAnalyzer         Analyze images against claim (Gemini Flash VLM)
+        ↓
+Agent 4 — RiskAssessor        Merge risk flags from VLM + user history (rule-based)
+        ↓
+Agent 5 — DecisionMaker       Validate and assemble final structured output
+        ↓
+Output CSV
 ```
 
 ---
 
-## What you need to build
+## Tech Stack
 
-A system that, for each row in `dataset/claims.csv`, produces one row in `output.csv`.
-
-Input fields:
-
-| Column | Meaning |
+| Component | Tool |
 |---|---|
-| `user_id` | User submitting the claim; use this to look up `dataset/user_history.csv` |
-| `image_paths` | One or more submitted image paths, separated by semicolons |
-| `user_claim` | Chat transcript describing the issue |
-| `claim_object` | `car`, `laptop`, or `package` |
-
-Required output fields:
-
-| Column | Meaning |
-|---|---|
-| `evidence_standard_met` | Whether the image set is sufficient to evaluate the claim |
-| `evidence_standard_met_reason` | Short reason for the evidence decision |
-| `risk_flags` | Semicolon-separated risk flags, or `none` |
-| `issue_type` | Visible issue type |
-| `object_part` | Relevant object part |
-| `claim_status` | `supported`, `contradicted`, or `not_enough_information` |
-| `claim_status_justification` | Concise explanation grounded in the image evidence |
-| `supporting_image_ids` | Image IDs supporting the decision, or `none` |
-| `valid_image` | Whether the image set is usable for automated review |
-| `severity` | `none`, `low`, `medium`, `high`, or `unknown` |
-
-Hard requirements:
-
-- Must read the provided CSV files and local images.
-- Must produce `output.csv` with the exact schema in `problem_statement.md`.
-- Must include an evaluation workflow
-- Must avoid hardcoded test labels or file-specific answers.
-
-Beyond that you are free to bring your own approach: VLMs, LLMs, structured prompting, rule layers, batching, caching, evaluation pipelines, model comparison, or anything else.
+| Agentic orchestration | LangGraph |
+| LLM chaining | LangChain + langchain-google-genai |
+| Vision Language Model | Gemini 2.5 Flash (VLM) |
+| Vector DB / RAG | ChromaDB + sentence-transformers |
+| Data processing | Pandas |
+| Environment | Python 3.12 |
 
 ---
 
-## Where your code goes
+## RAG — How it works
 
-All of your work belongs in [`code/`](./code/). The repo ships with empty starter files that you can grow into your full solution.
-
-Suggested conventions:
-
-- Put your main runnable solution in `code/main.py`, or document your own entry point clearly.
-- Put evaluation code under `code/evaluation/` or an `evaluation/` folder included in your final `code.zip`.
-- Write final predictions to `output.csv`.
+Evidence requirements and user history are indexed into **ChromaDB** using `all-MiniLM-L6-v2` embeddings. For each claim, Agent 2 retrieves only the relevant rules via vector similarity search — instead of passing the entire CSV to the model every time.
 
 ---
 
-## Quickstart
+## Output fields
 
-Clone this repository:
+| Field | Meaning |
+|---|---|
+| `claim_status` | `supported` / `contradicted` / `not_enough_information` |
+| `issue_type` | `dent`, `scratch`, `crack`, `glass_shatter`, etc. |
+| `object_part` | Damaged part of car / laptop / package |
+| `severity` | `none` / `low` / `medium` / `high` / `unknown` |
+| `risk_flags` | Image quality, fraud, history risk flags |
+| `evidence_standard_met` | Whether minimum evidence requirements were met |
+| `supporting_image_ids` | Which image IDs support the decision |
+
+---
+
+## Setup
 
 ```bash
-git clone git@github.com:interviewstreet/hackerrank-orchestrate-june26.git
-cd hackerrank-orchestrate-june26
+pip install langgraph langchain langchain-google-genai chromadb sentence-transformers python-dotenv pandas pillow
 ```
 
-You are free to use any language or runtime. Python, JavaScript, and TypeScript are all reasonable choices.
+Create a `.env` file:
+```
+GEMINI_API_KEY=your_key_here
+```
 
 ---
 
-## Evaluation
+## Run
 
-The evaluation report should include:
+```bash
+# Evaluate on sample data
+python langgraph_pipeline.py sample
 
-- metrics on `dataset/sample_claims.csv`
-- at least two strategies, prompts, or model configurations compared
-- the final strategy used for `output.csv`
-- operational analysis covering model calls, token usage, image usage, approximate cost, runtime, and TPM/RPM considerations
-
----
-
-## Chat transcript logging
-
-This repo ships with an `AGENTS.md` that modern AI coding tools may read. It instructs the tool to append conversation turns to a shared log file:
-
-| Platform | Path |
-|---|---|
-| macOS / Linux | `$HOME/hackerrank_orchestrate/log.txt` |
-| Windows | `%USERPROFILE%\hackerrank_orchestrate\log.txt` |
-
-You will upload this log as your chat transcript at submission time. The chat transcript means your conversation with the AI coding tool you used to build the system. It is not the runtime logs, reasoning trace, or conversation history produced by the claim-verification agent you are building.
-
-If you use multiple AI tools, include the relevant conversation logs from all of them in the same transcript file. Separate each tool's section with a clear divider and label it with the tool name.
-
-Never paste secrets into the chat. If secrets are needed, use environment variables.
+# Run on full test set
+python langgraph_pipeline.py test
+```
 
 ---
 
-## Submission
+## Dataset
 
-Submit the following files as instructed by HackerRank:
-
-1. **Code zip**: zip your runnable solution, README, prompts/configs, and evaluation folder. Exclude virtualenvs, `node_modules`, build artifacts, and unnecessary generated files.
-2. **Predictions CSV**: your final `output.csv` for all rows in `dataset/claims.csv`.
-3. **Chat transcript**: the `log.txt` from the path in [Chat transcript logging](#chat-transcript-logging).
-
-Before submitting, confirm:
-
-- `output.csv` has one row per row in `dataset/claims.csv`.
-- `output.csv` has the exact required columns in the exact required order.
-- Your evaluation files are included in `code.zip`.
+Dataset provided by HackerRank Orchestrate Hackathon (June 2026).
+Not included in this repository due to competition terms.
 
 ---
 
-## Judge interview
+## Project structure
 
-After submission, the AI Judge may ask about your approach, implementation decisions, model usage, evaluation strategy, and how you used AI while building the solution.
+```
+code/
+├── langgraph_pipeline.py   # Main agentic pipeline (LangGraph + RAG + VLM)
+├── main.py                 # Original baseline pipeline (Gemini Flash)
+├── prompts.py              # System prompt and claim prompt builder
+└── evaluation/
+    ├── main.py             # Evaluation script
+    └── sample_output.csv   # Model predictions on sample data
+```
 
-Be prepared to explain your solution in detail.
+---
+
+## Key design decisions
+
+- **LangGraph over simple chaining** — conditional agent flow, each agent has a single responsibility
+- **RAG over full CSV injection** — reduces token usage, retrieves only relevant evidence rules per claim
+- **Resume logic** — pipeline saves after every row; safe to restart after rate limit hits
+- **Rule-based RiskAssessor** — no extra LLM call needed for risk flag merging
+- **Gemini 2.5 Flash** — best free-tier VLM for multimodal image + text analysis
